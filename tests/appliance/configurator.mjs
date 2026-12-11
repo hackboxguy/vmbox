@@ -84,6 +84,13 @@ r.check(`shared design loaded with keep both -> ${id}-shared`,
         kb.status === 200 && (kb.json?.imported || []).some(x => x.name === `${id}-shared`), kb.json || kb.status);
 await http.req("DELETE", `${APP}/api/profiles/${id}-shared`);
 
+// profile finder (configurator-0.16.56): plain English -> filters, facets in the list
+const fq = await http.req("GET", `${APP}/api/profile-query?q=${encodeURIComponent('12.3" passenger TDDI local dimming ALS')}`);
+const pl = await http.req("GET", `${APP}/api/profiles`);
+r.check("profile finder: description read into filters, every profile has facets",
+        fq.status === 200 && fq.json?.filters?.type === "PID" && fq.json.filters.display === "ld" && fq.json.filters.size_in === 12.3
+        && pl.status === 200 && pl.json.every(x => x.facets && "display" in x.facets), fq.json || fq.status);
+
 // My data: download (holds the profile), delete the profile, load the pack -> the profile is back
 const md = await http.req("GET", `${APP}/api/user-data`);
 r.check(`"My data" download (${(md.buf.length / 1024).toFixed(0)} kB)`, md.status === 200 && md.buf.subarray(0, 2).toString() === "PK", md.status);

@@ -71,6 +71,19 @@ r.check("Import of a design brief -> edge-lit proposal with the 988 and LP8860 k
         && im.json.profile.roles.DES === "ti-ds90ub988-q1" && im.json.profile.roles.LEDDRV === "ti-lp8860-q1"
         && !im.json.findings.some(f => f.severity === "error"), im.json?.error || im.status);
 
+// Share (configurator-0.16.55): the design as a ZIP; loading it back here asks keep both / replace (peek), keep both
+// makes <id>-shared
+const sh = await http.req("POST", `${APP}/api/share.zip?id=${id}`, { body: JSON.stringify(g.json?.profile), type: "application/json" });
+r.check(`Share ZIP (${(sh.buf.length / 1024).toFixed(0)} kB)`, sh.status === 200 && sh.buf.subarray(0, 2).toString() === "PK"
+        && sh.buf.includes("view/README.txt"), sh.status);
+const pk = await http.req("POST", `${APP}/api/user-data?peek=1`, { body: sh.buf, type: "application/zip" });
+r.check("shared design peek: the design exists here", pk.status === 200 && pk.json?.shared === id
+        && pk.json.profiles?.[0]?.exists === true, pk.json || pk.status);
+const kb = await http.req("POST", `${APP}/api/user-data?keep_both=1`, { body: sh.buf, type: "application/zip" });
+r.check(`shared design loaded with keep both -> ${id}-shared`,
+        kb.status === 200 && (kb.json?.imported || []).some(x => x.name === `${id}-shared`), kb.json || kb.status);
+await http.req("DELETE", `${APP}/api/profiles/${id}-shared`);
+
 // My data: download (holds the profile), delete the profile, load the pack -> the profile is back
 const md = await http.req("GET", `${APP}/api/user-data`);
 r.check(`"My data" download (${(md.buf.length / 1024).toFixed(0)} kB)`, md.status === 200 && md.buf.subarray(0, 2).toString() === "PK", md.status);

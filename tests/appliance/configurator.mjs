@@ -1,6 +1,6 @@
 // Acceptance test of a booted SBD configurator appliance, through its dashboard (http://HOST:PORT, the forwarded
 // system-mgmt port): login and cookie, the manifest proxy limits (photo upload over 1 MB, default 1 MB elsewhere),
-// a profile clone / PUT / render / export, "My data" download and load, the "Library…" dialog (on by default since
+// a profile clone / PUT / render / export, Import… of a design brief and the LLM skill ZIP (0.16.54), "My data" download and load, the "Library…" dialog (on by default since
 // configurator-0.16.0; with --package=<zip> --part=<id> it runs once: check, install, app restart, record live,
 // remove, restart; --overlay=0 for an older release where it is off), a dead session reloading the page to the
 // login (0.16.0), and 7 open tabs with a further tab still loading.
@@ -56,6 +56,20 @@ const png = await http.req("GET", `${APP}/api/profiles/${id}/render.png`);
 r.check("render.png (resvg)", png.status === 200 && png.buf.subarray(1, 4).toString() === "PNG", png.status);
 const ex = await http.req("GET", `${APP}/api/profiles/${id}/export.zip`);
 r.check("export.zip", ex.status === 200 && ex.buf.subarray(0, 2).toString() === "PK", ex.status);
+
+// Import… with a design brief (configurator-0.16.54): the skill ZIP downloads, its example brief becomes a proposal
+const sk = await http.req("GET", `${APP}/api/llm-skill.zip`);
+r.check("LLM skill ZIP download", sk.status === 200 && sk.buf.subarray(0, 2).toString() === "PK"
+        && sk.buf.includes("sbd-configurator-skill/SKILL.md"), sk.status);
+const brief = JSON.stringify({ format: "sbd-brief", version: 1, profile: `${id}-brief`, parts: ["DS90UB988-Q1", "LP8860-Q1"],
+    requirements: { oem: "Example OEM", type: "CID", size_in: 12.3, resolution: [1920, 720], link: "FPD4", panel: "LCD",
+        backlight: { type: "edge", led: "white", qd: false }, processing: "TCON", fusa: "none", touch: true,
+        management: "external-mcu", can: "none" } });
+const im = await http.req("POST", `${APP}/api/import?name=brief.json`, { body: "```json\n" + brief + "\n```", type: "text/plain" });
+r.check("Import of a design brief -> edge-lit proposal with the 988 and LP8860 kept",
+        im.status === 200 && im.json?.kind === "brief" && im.json.archetype === "edge-lit"
+        && im.json.profile.roles.DES === "ti-ds90ub988-q1" && im.json.profile.roles.LEDDRV === "ti-lp8860-q1"
+        && !im.json.findings.some(f => f.severity === "error"), im.json?.error || im.status);
 
 // My data: download (holds the profile), delete the profile, load the pack -> the profile is back
 const md = await http.req("GET", `${APP}/api/user-data`);
